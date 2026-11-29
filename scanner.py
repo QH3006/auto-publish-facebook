@@ -256,17 +256,30 @@ def run_scanner(page_url: Optional[str] = None, min_days: Optional[int] = None, 
             logging.info(f"Cuộn trang {scrolls} lần và thu thập bài viết theo thời gian thực...")
             try: page.mouse.click(600, 400); time.sleep(0.5)
             except Exception: pass
-            processed_cards = set()
-            for _ in range(scrolls):
-                try: page.evaluate("window.scrollBy(0, 1400)")
-                except Exception: pass
-                try: page.keyboard.press("PageDown")
-                except Exception: pass
+            is_single_post = "/posts/" in target_url or "pfbid" in target_url
+            actual_scrolls = 1 if is_single_post else scrolls
+            processed_cards, skipped_logged = set(), set()
+            start_norm = text_utils.normalize_text(config.REQUIRED_START_PHRASE).lower()
+            for _ in range(actual_scrolls):
+                if not is_single_post:
+                    try: page.evaluate("window.scrollBy(0, 1400)")
+                    except Exception: pass
+                    try: page.keyboard.press("PageDown")
+                    except Exception: pass
                 time.sleep(2.0)
                 _dismiss_login_modal(page)
+                try:
+                    page.evaluate(r"""() => {
+                        for (let b of document.querySelectorAll("div[role='button'], span[role='button']")) {
+                            let txt = (b.innerText || '').trim().toLowerCase();
+                            if (txt === 'xem thêm' || txt === 'see more') { try { b.click(); } catch (e) {} }
+                        }
+                    }""")
+                    time.sleep(0.5)
+                except Exception: pass
                 dom_items = page.evaluate(r"""() => {
                     let out = [], seen = new Set();
-                    for (let el of document.querySelectorAll("div[dir='auto']")) {
+                    for (let el of document.querySelectorAll("div[data-ad-preview='message'], div[data-ad-comet-preview='message'], div[dir='auto']")) {
                         let t = el.innerText ? el.innerText.trim() : '';
                         if (!t || t.length < 25 || seen.has(t)) continue;
                         seen.add(t);
@@ -300,8 +313,12 @@ def run_scanner(page_url: Optional[str] = None, min_days: Optional[int] = None, 
                     try:
                         card_text = it.get("text", "").strip()
                         if not card_text or card_text in processed_cards: continue
-                        is_ok, _ = text_utils.check_post_eligibility(card_text)
-                        if not is_ok: continue
+                        is_ok, skip_reason = text_utils.check_post_eligibility(card_text)
+                        if not is_ok:
+                            if len(card_text) > 50 and card_text not in skipped_logged and start_norm in text_utils.normalize_text(card_text).lower():
+                                skipped_logged.add(card_text)
+                                logging.info(f"-> [BỎ QUA BÀI] {skip_reason} | '{card_text.splitlines()[0][:50]}...'")
+                            continue
                         processed_cards.add(card_text)
                         post_date_str = text_utils.parse_vietnamese_date(it.get("dateText", ""))
                         try:
@@ -321,6 +338,8 @@ def run_scanner(page_url: Optional[str] = None, min_days: Optional[int] = None, 
                         post_category = text_utils.extract_category_from_post(card_text)
                         database.save_post(post_id, target_url, card_text, post_date_str)
                         photo_href = it.get("photoHref", "")
+                        if not photo_href:
+                            logging.warning(f"-> [BỎ QUA BÀI] Không tìm thấy link ảnh (photoHref) cho bài: {header_snippet}...")
                         if photo_href:
                             logging.info(f"-> Mở chế độ xem chi tiết từng ảnh (Theater View) để đọc giá và bìa sách... (Thể loại bài: '{post_category or 'Chưa rõ'}')")
                             photo_page = None

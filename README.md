@@ -46,6 +46,8 @@ d:\auto publish facebook\
   `python main.py --status`
 * Scan target Facebook Page immediately for new books & save to DB:
   `python main.py --scan-now`
+* Scan a specific Facebook post URL directly:
+  `python main.py --scan-url "https://www.facebook.com/..."`
 * Re-scan recent page posts deeply (`scrolls=30`) to backfill missing book prices:
   `python main.py --backfill-prices`
 * Scan Facebook groups immediately for customer inquiries:
