@@ -118,35 +118,35 @@ def _execute_gemini_request(payload: Dict[str, Any], label: str) -> Optional[Dic
         return None
     models = _get_gemini_models()
     last_status, last_err, last_model = 0, "", models[0]
-    for model in models:
-        for offset in range(len(keys)):
-            idx = (_gemini_key_idx + offset) % len(keys)
-            api_key = keys[idx]
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
-            try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=45)
-                if resp.status_code == 200:
-                    _gemini_key_idx = idx
-                    data = resp.json()
-                    ai_quota.record_success("gemini", model, data.get("usageMetadata"))
-                    return data
-                last_status, last_err, last_model = resp.status_code, resp.text[:250], model
-                if resp.status_code == 429:
-                    logging.warning(f"[{label}] {model} (key #{idx+1}) đạt giới hạn 429, thử key/model khác...")
-                    if len(keys) == 1 and len(models) == 1:
-                        time.sleep(8)
-                        resp2 = requests.post(url, headers=headers, json=payload, timeout=45)
-                        if resp2.status_code == 200:
-                            data2 = resp2.json()
-                            ai_quota.record_success("gemini", model, data2.get("usageMetadata"))
-                            return data2
-                        last_status, last_err = resp2.status_code, resp2.text[:250]
-                    continue
-                logging.error(f"[{label}] {model} Error {resp.status_code}: {last_err}")
-                break
-            except Exception as e:
-                logging.error(f"[{label}] {model} Error: {e}")
+    for attempt in range(2):
+        saw_429 = False
+        for model in models:
+            for offset in range(len(keys)):
+                idx = (_gemini_key_idx + offset) % len(keys)
+                api_key = keys[idx]
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+                try:
+                    resp = requests.post(url, headers=headers, json=payload, timeout=45)
+                    if resp.status_code == 200:
+                        _gemini_key_idx = idx
+                        data = resp.json()
+                        ai_quota.record_success("gemini", model, data.get("usageMetadata"))
+                        return data
+                    last_status, last_err, last_model = resp.status_code, resp.text[:250], model
+                    if resp.status_code == 429:
+                        saw_429 = True
+                        logging.warning(f"[{label}] {model} (key #{idx+1}) đạt giới hạn 429, thử key/model khác...")
+                        continue
+                    logging.error(f"[{label}] {model} Error {resp.status_code}: {last_err}")
+                    break
+                except Exception as e:
+                    logging.error(f"[{label}] {model} Error: {e}")
+        if saw_429 and attempt == 0:
+            logging.warning(f"[{label}] Tất cả key/model tạm chạm 429, chờ 12s rồi thử lại...")
+            time.sleep(12)
+            continue
+        break
     if last_status:
         ai_quota.record_error("gemini", last_model, last_status, last_err)
     return None

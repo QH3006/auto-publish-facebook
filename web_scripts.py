@@ -344,7 +344,10 @@ function submitAddBook() {
                 fetch('/api/add-book', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ auto_analyze: true, category: category, price: price, status: status, image_base64: e.target.result })
-                }).then(res => res.json()).then(resData => { if (resData.success) done++; addNext(idx + 1); }).catch(() => addNext(idx + 1));
+                }).then(res => res.json()).then(resData => {
+                    if (resData.success) done++;
+                    setTimeout(() => addNext(idx + 1), 1500);
+                }).catch(() => setTimeout(() => addNext(idx + 1), 1500));
             };
             r.readAsDataURL(f);
         };
