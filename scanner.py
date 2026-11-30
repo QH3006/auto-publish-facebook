@@ -223,7 +223,7 @@ def download_and_save_book_theater(image_url: str, post_id: str, post_date_str: 
     except Exception as e:
         logging.error(f"Lỗi khi xử lý ảnh sách {image_url}: {e}")
         return None
-def run_scanner(page_url: Optional[str] = None, min_days: Optional[int] = None, max_days: Optional[int] = None, scrolls: int = 10, backfill_missing: bool = False) -> int:
+def run_scanner(page_url: Optional[str] = None, min_days: Optional[int] = None, max_days: Optional[int] = None, scrolls: int = 20, backfill_missing: bool = False) -> int:
     cleanup_browser_locks()
     target_url = page_url or config.TARGET_PAGE_URL
     scan_min_days = min_days if min_days is not None else config.MIN_DAYS_OLD
@@ -262,7 +262,7 @@ def run_scanner(page_url: Optional[str] = None, min_days: Optional[int] = None, 
             start_norm = text_utils.normalize_text(config.REQUIRED_START_PHRASE).lower()
             for _ in range(actual_scrolls):
                 if not is_single_post:
-                    try: page.evaluate("window.scrollBy(0, 1400)")
+                    try: page.evaluate("window.scrollBy(0, 2000)")
                     except Exception: pass
                     try: page.keyboard.press("PageDown")
                     except Exception: pass

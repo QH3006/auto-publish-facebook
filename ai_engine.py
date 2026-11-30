@@ -82,6 +82,7 @@ YÊU CẦU ĐỊNH DẠNG BÀI ĐĂNG (3 ĐẾN 5 DÒNG):
 - CHỈ xuất nội dung bài đăng hoàn chỉnh, không thêm lời chào hay giải thích thừa.
 """
 _gemini_key_idx = 0
+_retired_models = set()
 def _get_gemini_keys() -> List[str]:
     keys = getattr(config, "GEMINI_API_KEYS", None) or []
     if not keys and getattr(config, "GEMINI_API_KEY", ""):
@@ -116,11 +117,15 @@ def _execute_gemini_request(payload: Dict[str, Any], label: str) -> Optional[Dic
     keys = _get_gemini_keys()
     if not keys:
         return None
-    models = _get_gemini_models()
+    models = [m for m in _get_gemini_models() if m not in _retired_models]
+    if not models:
+        models = [config.GEMINI_MODEL]
     last_status, last_err, last_model = 0, "", models[0]
     for attempt in range(2):
         saw_429 = False
         for model in models:
+            if model in _retired_models:
+                continue
             for offset in range(len(keys)):
                 idx = (_gemini_key_idx + offset) % len(keys)
                 api_key = keys[idx]
@@ -133,6 +138,10 @@ def _execute_gemini_request(payload: Dict[str, Any], label: str) -> Optional[Dic
                         data = resp.json()
                         ai_quota.record_success("gemini", model, data.get("usageMetadata"))
                         return data
+                    if resp.status_code == 404:
+                        _retired_models.add(model)
+                        logging.warning(f"[{label}] Model {model} trả về 404 (đã ngừng hỗ trợ), bỏ qua cho các lượt sau.")
+                        break
                     last_status, last_err, last_model = resp.status_code, resp.text[:250], model
                     if resp.status_code == 429:
                         saw_429 = True
