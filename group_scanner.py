@@ -133,37 +133,73 @@ def scan_facebook_groups(max_days: int = 7, deep_scan: bool = True) -> int:
                                     try { b.click(); } catch (e) {}
                                 }
                             }
+                            for (let a of feed.querySelectorAll("div[role='article'] a[href='#'], div[role='article'] a[role='link']")) {
+                                let tx = (a.innerText || a.getAttribute('aria-label') || '').toLowerCase();
+                                if (tx && (tx.includes('giờ') || tx.includes('phút') || tx.includes('ngày') || tx.includes('tuần') || tx.includes('tháng') || tx.includes('hôm qua') || /\b(hr|hrs|min|mins|day|days|yesterday)\b/.test(tx))) {
+                                    try { a.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); } catch (e) {}
+                                }
+                            }
                         }""")
-                        time.sleep(0.4)
+                        time.sleep(0.5)
                     except Exception:
                         pass
-                    items = page.evaluate("""() => {
+                    items = page.evaluate("""(grpUrl) => {
+                        const cleanFbUrl = (raw) => {
+                            try {
+                                let u = new URL(raw);
+                                ['__tn__', 'ref', 'hoisted_section_header_type', 'notif_id', 'notif_t'].forEach(k => u.searchParams.delete(k));
+                                for (let k of Array.from(u.searchParams.keys())) {
+                                    if (k.startsWith('__cft__')) u.searchParams.delete(k);
+                                }
+                                if (u.pathname.includes('/posts/') || u.pathname.includes('/permalink/')) {
+                                    return u.origin + u.pathname;
+                                }
+                                return u.toString();
+                            } catch (e) { return raw.split('?')[0]; }
+                        };
+                        const findPostLink = (root) => {
+                            if (!root) return '';
+                            let fallbackLink = '';
+                            for (let a of root.querySelectorAll('a[href]')) {
+                                if (a.closest("ul, [aria-label*='Bình luận' i], [aria-label*='Comment' i]")) continue;
+                                let h = a.href || '';
+                                if (!h || h.endsWith('#') || h.includes('/user/') || h.includes('/profile.php')) continue;
+                                if (h.includes('/posts/') || h.includes('/permalink/') || h.includes('pfbid')) {
+                                    return cleanFbUrl(h);
+                                }
+                                if (!fallbackLink && (h.includes('multi_permalinks=') || h.includes('story_fbid='))) {
+                                    fallbackLink = cleanFbUrl(h);
+                                }
+                            }
+                            if (fallbackLink) return fallbackLink;
+                            for (let a of root.querySelectorAll("a[href*='set=gm.'], a[href*='set=pcb.']")) {
+                                if (a.closest("ul, [aria-label*='Bình luận' i], [aria-label*='Comment' i]")) continue;
+                                let mGm = (a.href || '').match(/set=gm\\.(\\d+)/);
+                                if (mGm) {
+                                    let base = (grpUrl || '').replace(/\\/+$/, '');
+                                    return base + '/permalink/' + mGm[1] + '/';
+                                }
+                                return cleanFbUrl(a.href);
+                            }
+                            return '';
+                        };
                         let out = [];
                         let feed = document.querySelector("div[role='feed']") || document.body;
-                        let els = feed.querySelectorAll("div[dir='auto']");
+                        let els = feed.querySelectorAll("div[data-ad-preview='message'], div[data-ad-comet-preview='message'], div[dir='auto']");
                         for (let el of els) {
                             if (el.closest("ul, [aria-label*='Bình luận' i], [aria-label*='Comment' i]")) continue;
                             let t = el.innerText ? el.innerText.trim() : '';
                             if (t.length < 20) continue;
-                            let p = el;
-                            let postLink = '';
-                            let dateText = '';
-                            let imgs = [];
-                            let level = 0;
-                            while (p && p !== document.body && level < 12) {
-                                if (!postLink) {
-                                    if (p.tagName === 'A' && (p.href.includes('/posts/') || p.href.includes('/permalink/') || p.href.includes('story_fbid') || p.href.includes('multi_permalinks'))) {
-                                        postLink = p.href.split('?')[0];
-                                    } else {
-                                        let a = p.querySelector("a[href*='/posts/'], a[href*='/permalink/'], a[href*='story_fbid'], a[href*='multi_permalinks']");
-                                        if (a && a.href) postLink = a.href.split('?')[0];
-                                    }
-                                }
+                            let art = el.closest("div[role='article'], div[aria-posinset]");
+                            let postLink = findPostLink(art);
+                            let p = el, dateText = '', imgs = [], level = 0;
+                            while (p && p !== document.body && level < 22) {
+                                if (!postLink) postLink = findPostLink(p);
                                 if (!dateText) {
                                     let links = p.querySelectorAll('a span, span');
                                     for (let l of links) {
                                         let txt = l.innerText || l.getAttribute('aria-label') || '';
-                                        if (txt && (txt.includes('tháng') || txt.includes('ngày') || txt.includes('tuần') || txt.includes('hôm qua') || txt.includes('giờ') || txt.includes('phút'))) {
+                                        if (txt && txt.length <= 60 && (txt.includes('tháng') || txt.includes('ngày') || txt.includes('tuần') || txt.includes('hôm qua') || txt.includes('giờ') || txt.includes('phút'))) {
                                             dateText = txt;
                                             break;
                                         }
@@ -178,14 +214,14 @@ def scan_facebook_groups(max_days: int = 7, deep_scan: bool = True) -> int:
                                         }
                                     }
                                 }
-                                if (p.getAttribute && p.getAttribute('role') === 'article') break;
+                                if (art && p === art) break;
                                 p = p.parentElement;
                                 level++;
                             }
                             out.push({ text: t, postLink: postLink, dateText: dateText, imgs: imgs });
                         }
                         return out;
-                    }""")
+                    }""", group_url)
                     for it in items:
                         t = it.get("text", "").strip()
                         if t and t not in seen_texts:
@@ -283,28 +319,35 @@ def scan_facebook_groups(max_days: int = 7, deep_scan: bool = True) -> int:
                                     logging.debug(f"Error scanning buyer image: {img_err}")
                         if not matched_books:
                             continue
-                        for book in matched_books:
-                            saved = database.save_lead(
-                                group_url=group_url,
-                                post_url=post_link,
-                                content_snippet=snippet,
-                                matched_book_id=book["id"],
-                                matched_book_title=book["title"]
-                            )
-                            if saved:
-                                new_leads_count += 1
-                                disp_price = telegram_bot.format_price_vnd(book.get('price'))
-                                price_info = f" (Giá kho: {disp_price})" if book.get('price') else ""
-                                source_info = f" [{book.get('matched_source')}]" if book.get('matched_source') else ""
-                                logging.info(f"-> [TRÙNG KHỚP KHO SÁCH!]{source_info} Khách hỏi: '{book['title']}'{price_info} | Link: {post_link}")
-                                telegram_bot.notify_new_lead({
-                                    "matched_book_title": book["title"],
-                                    "price": book.get("price", ""),
-                                    "category": book.get("category", ""),
-                                    "matched_source": book.get("matched_source", ""),
-                                    "content_snippet": snippet,
-                                    "post_url": post_link
-                                })
+                        if len(matched_books) == 1:
+                            b0 = matched_books[0]
+                            combined_title = b0["title"]
+                        else:
+                            lines_fmt = []
+                            for mb in matched_books:
+                                p_txt = f" ({telegram_bot.format_price_vnd(mb.get('price'))})" if mb.get("price") else ""
+                                lines_fmt.append(f"• {mb['title']}{p_txt}")
+                            combined_title = "\n".join(lines_fmt)
+                        saved = database.save_lead(
+                            group_url=group_url,
+                            post_url=post_link,
+                            content_snippet=snippet,
+                            matched_book_id=matched_books[0]["id"],
+                            matched_book_title=combined_title
+                        )
+                        if saved:
+                            new_leads_count += 1
+                            titles_log = ", ".join(mb["title"] for mb in matched_books)
+                            logging.info(f"-> [TRÙNG KHỚP KHO SÁCH! ({len(matched_books)} cuốn)] Khách hỏi: {titles_log} | Link: {post_link}")
+                            telegram_bot.notify_new_lead({
+                                "matched_book_title": matched_books[0]["title"],
+                                "price": matched_books[0].get("price", ""),
+                                "category": matched_books[0].get("category", ""),
+                                "matched_source": matched_books[0].get("matched_source", ""),
+                                "books": matched_books,
+                                "content_snippet": snippet,
+                                "post_url": post_link
+                            })
                     except Exception as err:
                         logging.debug(f"Error processing item: {err}")
                         continue

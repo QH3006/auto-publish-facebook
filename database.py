@@ -315,7 +315,10 @@ def delete_image_record(image_id: int) -> bool:
 def save_lead(group_url: str, post_url: str, content_snippet: str, matched_book_id: int, matched_book_title: str) -> bool:
     with get_connection() as conn:
         try:
-            conn.cursor().execute("INSERT INTO matched_leads (group_url, post_url, content_snippet, matched_book_id, matched_book_title, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)", (group_url, post_url, content_snippet, matched_book_id, matched_book_title, datetime.now().isoformat()))
+            cur = conn.cursor()
+            if cur.execute("SELECT 1 FROM matched_leads WHERE post_url = ? AND content_snippet = ? LIMIT 1", (post_url, content_snippet)).fetchone():
+                return False
+            cur.execute("INSERT INTO matched_leads (group_url, post_url, content_snippet, matched_book_id, matched_book_title, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)", (group_url, post_url, content_snippet, matched_book_id, matched_book_title, datetime.now().isoformat()))
             conn.commit()
             return True
         except sqlite3.IntegrityError: return False

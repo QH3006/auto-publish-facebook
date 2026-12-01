@@ -85,18 +85,21 @@ def notify_new_lead(lead: Dict):
     chat_ids = get_allowed_chat_ids()
     if not chat_ids or not config.TELEGRAM_BOT_TOKEN:
         return
-    matched_source_info = f"🔍 Nguồn phát hiện: {lead.get('matched_source')}\n" if lead.get('matched_source') else ""
-    price_info = f"💰 Giá trong kho tiệm: {format_price_vnd(lead.get('price'))}\n" if lead.get('price') else ""
-    cat_info = f"🏷️ Thể loại: {lead.get('category')}\n" if lead.get('category') else ""
+    books = lead.get("books") or []
+    if len(books) > 1:
+        book_lines = "\n".join(f"• {b.get('title')}" + (f" ({format_price_vnd(b.get('price'))})" if b.get('price') else "") + (f" [{b.get('matched_source')}]" if b.get('matched_source') else "") for b in books)
+        book_section = f"📚 Trùng khớp {len(books)} cuốn trong kho:\n{book_lines}\n"
+    else:
+        matched_source_info = f"🔍 Nguồn phát hiện: {lead.get('matched_source')}\n" if lead.get('matched_source') else ""
+        price_info = f"💰 Giá trong kho tiệm: {format_price_vnd(lead.get('price'))}\n" if lead.get('price') else ""
+        cat_info = f"🏷️ Thể loại: {lead.get('category')}\n" if lead.get('category') else ""
+        book_section = f"📖 Sách trùng khớp: {lead.get('matched_book_title')}\n{cat_info}{price_info}{matched_source_info}"
     p_url = (lead.get('post_url') or '').strip()
     is_direct = any(x in p_url for x in ['/posts/', '/permalink/', 'story_fbid', 'multi_permalinks'])
     link_line = f"🔗 Link bài viết: {p_url}\n\n👉 Bấm vào link trên để mở trực tiếp bài đăng và chốt đơn với khách!" if is_direct else f"🔗 Link nhóm: {p_url}\n⚠️ (Chưa bắt được permalink bài này, bạn bấm vào link nhóm trên để xem bài mới nhé!)"
     msg = (
         f"🎯 [CÓ KHÁCH ĐANG TÌM MUA SÁCH]\n\n"
-        f"📖 Sách trùng khớp: {lead.get('matched_book_title')}\n"
-        f"{cat_info}"
-        f"{price_info}"
-        f"{matched_source_info}"
+        f"{book_section}"
         f"💬 Trích đoạn: \"{lead.get('content_snippet')}\"\n"
         f"{link_line}"
     )

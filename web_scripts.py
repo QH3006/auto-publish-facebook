@@ -417,11 +417,15 @@ function renderLeads() {
         let priceStr = l.book_price ? Number(l.book_price).toLocaleString('vi-VN') + ' đ' : 'Chưa rõ giá';
         let nextStatus = l.status === 'contacted' ? 'pending' : 'contacted';
         let toggleText = l.status === 'contacted' ? '↩️ Đánh dấu chờ' : '✅ Đã liên hệ';
+        let rawTitle = l.matched_book_title || 'Sách trong kho';
+        let isMulti = rawTitle.includes('\n');
+        let titleHtml = rawTitle.replace(/\n/g, '<br>');
+        let priceSub = isMulti ? `<div style="font-size:11px; color:#3fb950; font-weight:600; margin-top:2px;">Tổng hợp ${rawTitle.split('\n').length} cuốn trùng khớp</div>` : `<div style="font-size:12px; color:#3fb950; font-weight:600;">Giá kho: ${priceStr}</div>`;
         html += `<tr>
             <td style="color:#8b949e; font-size:12px;">#${l.id}<br><span style="font-size:11px;">${dateStr}</span></td>
             <td>
-                <div style="font-weight:600; color:#58a6ff;">${l.matched_book_title || 'Sách trong kho'}</div>
-                <div style="font-size:12px; color:#3fb950; font-weight:600;">Giá kho: ${priceStr}</div>
+                <div style="font-weight:600; color:#58a6ff; line-height:1.45;">${titleHtml}</div>
+                ${priceSub}
             </td>
             <td><div style="max-width:380px; word-break:break-word; font-size:12px; color:#c9d1d9;">${l.content_snippet || 'Không có mô tả'}</div></td>
             <td>${statusBadge}</td>
