@@ -120,12 +120,10 @@ def lookup_verified_book_summary(title: str, author: str = "") -> Optional[Dict[
 def format_factual_post_without_ai(title: str = "", author: str = "", category: str = "", summary_data: Optional[Dict[str, str]] = None) -> str:
     clean_title = (title or "").strip()
     clean_author = (author or "").strip()
-    clean_cat = (category or "").strip()
-    cat_part = f" {clean_cat.lower()}" if clean_cat and clean_cat.lower() not in {"khác", "chưa rõ", ""} else ""
     if clean_title and norm_words(clean_title) not in GENERIC_TITLES:
-        header = f'Tiệm xin giới thiệu cuốn{cat_part} "{clean_title}"'
+        header = f'Cuốn sách "{clean_title}"'
     else:
-        header = f"Tiệm xin giới thiệu một cuốn{cat_part} hay vừa lên kệ"
+        header = "Một cuốn sách hay vừa lên kệ"
     if clean_author and clean_author.lower() not in {"chưa rõ", "unknown", ""}:
         header += f" của tác giả {clean_author}."
     else:

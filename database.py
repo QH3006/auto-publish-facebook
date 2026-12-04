@@ -29,8 +29,21 @@ def init_db():
             matched_book_id INTEGER, matched_book_title TEXT, status TEXT DEFAULT 'pending',
             created_at TEXT, UNIQUE(post_url, matched_book_id))""")
         cursor.execute("CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, created_at TEXT)")
+        if cursor.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
+            for cat in DEFAULT_CATEGORIES:
+                cursor.execute("INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, ?)", (cat, datetime.now().isoformat()))
+        for r in cursor.execute("SELECT DISTINCT category FROM images WHERE category IS NOT NULL AND TRIM(category) != ''").fetchall():
+            _ensure_category_conn(conn, r[0])
         conn.commit()
     normalize_image_paths()
+def _ensure_category_conn(conn, category: str):
+    clean = " ".join((category or "").split()).strip()
+    if not clean:
+        return
+    cur = conn.cursor()
+    existing = [r[0] for r in cur.execute("SELECT name FROM categories").fetchall()]
+    if not any(" ".join(x.split()).lower() == clean.lower() for x in existing):
+        cur.execute("INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, ?)", (clean, datetime.now().isoformat()))
 def normalize_image_paths():
     try:
         with get_connection() as conn:
@@ -117,6 +130,7 @@ def save_image(post_id: str, image_url: str, local_path: str, image_hash: str, p
         now_str, next_id = datetime.now().isoformat(), get_next_available_id()
         try:
             cursor.execute("INSERT INTO images (id, post_id, image_url, local_path, image_hash, post_date, title, author, category, price, is_single_book, is_reviewed, status, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', 0, ?)", (next_id, post_id, image_url, local_path, image_hash, post_date, title, author, category, price, is_single_book, is_reviewed, now_str))
+            _ensure_category_conn(conn, category)
             conn.commit()
             return True
         except sqlite3.IntegrityError:
@@ -128,11 +142,13 @@ def add_book_manually(title: str, author: str = "", category: str = "", price: s
         dummy_hash = hashlib.sha256(f"manual_{now_str}_{title}".encode()).hexdigest()
         next_id = get_next_available_id()
         cursor.execute("INSERT INTO images (id, post_id, image_url, local_path, image_hash, post_date, title, author, category, price, is_single_book, is_reviewed, status, is_published, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, ?)", (next_id, "manual_entry", "", local_path, dummy_hash, today_str, title, author, category, price, is_reviewed, status, now_str))
+        _ensure_category_conn(conn, category)
         conn.commit()
         return next_id
 def update_book_details(book_id: int, title: str, author: str = "", price: str = "", is_single_book: int = 1, status: str = "available", is_reviewed: int = 1, category: str = ""):
     with get_connection() as conn:
         conn.cursor().execute("UPDATE images SET title = ?, author = ?, category = ?, price = ?, is_single_book = ?, status = ?, is_reviewed = ? WHERE id = ?", (title, author, category, price, is_single_book, status, is_reviewed, book_id))
+        _ensure_category_conn(conn, category)
         conn.commit()
 def mark_book_reviewed(book_id: int):
     with get_connection() as conn:
@@ -158,6 +174,10 @@ def mark_book_sold(image_id: int):
 def mark_book_available(image_id: int):
     with get_connection() as conn:
         conn.cursor().execute("UPDATE images SET status = 'available', sold_at = NULL WHERE id = ?", (image_id,))
+        conn.commit()
+def mark_book_rented(image_id: int):
+    with get_connection() as conn:
+        conn.cursor().execute("UPDATE images SET status = 'rented', sold_at = NULL WHERE id = ?", (image_id,))
         conn.commit()
 def search_available_books(keyword: str) -> List[Dict]:
     results = []
@@ -347,11 +367,12 @@ def get_stats() -> Dict:
         total = cursor.execute("SELECT COUNT(*) FROM images").fetchone()[0]
         available = cursor.execute("SELECT COUNT(*) FROM images WHERE status = 'available'").fetchone()[0]
         sold = cursor.execute("SELECT COUNT(*) FROM images WHERE status = 'sold_out'").fetchone()[0]
+        rented = cursor.execute("SELECT COUNT(*) FROM images WHERE status = 'rented'").fetchone()[0]
         published = cursor.execute("SELECT COUNT(*) FROM images WHERE is_published = 1").fetchone()[0]
         total_posts = cursor.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
         pending_leads = cursor.execute("SELECT COUNT(*) FROM matched_leads WHERE status = 'pending'").fetchone()[0]
     eligible = len(get_unposted_eligible_images(config.MIN_DAYS_OLD, config.MAX_DAYS_OLD))
-    return {"total_posts": total_posts, "total_images": total, "available_in_stock": available, "sold_out": sold, "published_images": published, "eligible_ready_to_post": eligible, "pending_leads": pending_leads}
+    return {"total_posts": total_posts, "total_images": total, "available_in_stock": available, "sold_out": sold, "rented": rented, "published_images": published, "eligible_ready_to_post": eligible, "pending_leads": pending_leads}
 DEFAULT_CATEGORIES = ["Văn học Việt Nam", "Văn học phương Tây", "Văn học Trung Quốc", "Văn học Nhật Bản", "Kỹ năng sống / Tâm lý", "Kinh tế / Kinh doanh", "Lịch sử / Văn hóa", "Manga / Light Novel", "Thiếu nhi", "Trinh thám / Kinh dị", "Tản văn", "Ngôn tình", "Âm nhạc / Nghệ thuật", "Ngoại văn"]
 def get_all_categories() -> List[str]:
     with get_connection() as conn:

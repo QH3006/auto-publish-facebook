@@ -245,7 +245,7 @@ def handle_text_message(chat_id: str, text: str):
             f"* Ổ cứng: {metrics.get('disk_used_gb', 0)} / {metrics.get('disk_total_gb', 0)} GB ({metrics.get('disk_percent', 0)}%)\n"
             f"* GPU: {metrics.get('gpu_name', 'N/A')} ({metrics.get('gpu_percent', 0)}%)\n"
             f"* Thời gian chạy: {metrics['uptime']}\n"
-            f"* Kho sách: {metrics['stats']['available_in_stock']} còn / {metrics['stats']['sold_out']} đã bán"
+            f"* Kho sách: {metrics['stats']['available_in_stock']} còn / {metrics['stats'].get('rented', 0)} thuê / {metrics['stats']['sold_out']} đã bán"
         )
         send_message(chat_id, msg)
         return
@@ -253,7 +253,7 @@ def handle_text_message(chat_id: str, text: str):
         stats = database.get_stats()
         msg = (
             f"[THỐNG KÊ KHO SÁCH]\n\n"
-            f"* Sách còn hàng: {stats['available_in_stock']}\n"
+            f"* Sách còn hàng: {stats['available_in_stock']} | Đang cho thuê: {stats.get('rented', 0)}\n"
             f"* Sách đã bán: {stats['sold_out']}\n"
             f"* Tổng số ảnh: {stats['total_images']}\n"
             f"* Khách chờ phản hồi: {stats['pending_leads']}"

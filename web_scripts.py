@@ -116,22 +116,21 @@ function normCat(s) { return String(s || '').normalize('NFC').replace(/\s+/g, ' 
 function renderCategoryOptions() {
     let filterSel = document.getElementById('category-filter'), mSel = document.getElementById('m-category'), addSel = document.getElementById('add-category'), container = document.getElementById('cat-list-container');
     let curFilter = filterSel ? filterSel.value : '', curM = mSel ? mSel.value : '', curAdd = addSel ? addSel.value : '';
-    let mergedMap = new Map();
-    allCategories.forEach(c => { let k = normCat(c); if (k && !mergedMap.has(k)) mergedMap.set(k, c.trim()); });
-    allBooks.forEach(b => { let raw = (b.category || '').replace(/\s+/g, ' ').trim(); let k = normCat(raw); if (k && !mergedMap.has(k)) mergedMap.set(k, raw); });
-    let filterCats = Array.from(mergedMap.values()).sort((a, b) => a.localeCompare(b, 'vi'));
+    let catMap = new Map();
+    allCategories.forEach(c => { let k = normCat(c); if (k && !catMap.has(k)) catMap.set(k, c.trim()); });
+    let syncedCats = Array.from(catMap.values()).sort((a, b) => a.localeCompare(b, 'vi'));
     if (filterSel) {
         let fHtml = '<option value="">Tất cả thể loại</option>';
-        filterCats.forEach(c => fHtml += `<option value="${c}">${c}</option>`);
+        syncedCats.forEach(c => fHtml += `<option value="${c}">${c}</option>`);
         filterSel.innerHTML = fHtml; filterSel.value = curFilter;
     }
     let optHtml = '<option value="">-- Chọn thể loại --</option>';
-    allCategories.forEach(c => optHtml += `<option value="${c}">${c}</option>`);
+    syncedCats.forEach(c => optHtml += `<option value="${c}">${c}</option>`);
     if (mSel) { mSel.innerHTML = optHtml; if (curM) mSel.value = curM; }
     if (addSel) { addSel.innerHTML = optHtml; if (curAdd) addSel.value = curAdd; }
     if (container) {
         let cHtml = '';
-        allCategories.forEach(c => cHtml += `<span class="cat-chip">${c} <span style="cursor:pointer; color:#f85149; font-weight:bold; margin-left:4px;" onclick="submitDeleteCategory('${c}')">&times;</span></span>`);
+        syncedCats.forEach(c => cHtml += `<span class="cat-chip">${c} <span style="cursor:pointer; color:#f85149; font-weight:bold; margin-left:4px;" onclick="submitDeleteCategory('${c}')">&times;</span></span>`);
         container.innerHTML = cHtml || '<span style="color:#8b949e; font-size:12px;">Chưa có thể loại nào</span>';
     }
 }
@@ -235,6 +234,7 @@ function renderTable(resetPage = false) {
         let mCat = !catFilter || (b.category && normCat(b.category) === catFilter);
         let mStatus = true;
         if (statusFilter === 'available') mStatus = b.status === 'available';
+        else if (statusFilter === 'rented') mStatus = b.status === 'rented';
         else if (statusFilter === 'sold_out') mStatus = b.status === 'sold_out';
         else if (statusFilter === 'pending_review') mStatus = b.is_reviewed === 0;
         let pNum = b.price ? parseInt(String(b.price).replace(/[^0-9]/g, '')) : NaN;
@@ -267,7 +267,7 @@ function renderTable(resetPage = false) {
     let html = '';
     displayList.forEach(b => {
         let imgSrc = b.local_path ? '/storage/images/' + b.local_path.split('\\').pop().split('/').pop() : 'https://via.placeholder.com/44x60?text=No+Cover';
-        let statusBadge = b.status === 'available' ? '<span class="badge badge-available">Còn hàng</span>' : '<span class="badge badge-sold">Đã bán</span>';
+        let statusBadge = b.status === 'available' ? '<span class="badge badge-available">Còn hàng</span>' : (b.status === 'rented' ? '<span class="badge badge-rented">Đang cho thuê</span>' : '<span class="badge badge-sold">Đã bán</span>');
         let reviewBadge = b.is_reviewed === 1 ? '<span class="badge badge-approved">Đã soát</span>' : '<button class="btn btn-outline btn-sm" style="color:#3fb950; border-color:#238636; padding:2px 8px; font-size:11px;" onclick="approveBook(' + b.id + ')" title="Bấm để xác nhận đã soát cuốn này">✅ Duyệt</button>';
         let catBadge = b.category ? `<span class="badge-cat">${b.category}</span>` : '<span style="color:#8b949e">-</span>';
         html += `<tr>
